@@ -22,16 +22,22 @@ function itensPerfil(u) {
 async function carregarPainelJovem() {
     const token = state.token;
     try {
-        const [recomendacoes, candidaturas] = await Promise.all([
+        const [recomendacoes, candidaturas, conversas] = await Promise.all([
             api('/jovens/me/recomendacoes'),
             api('/jovens/me/candidaturas'),
+            api('/conversas'),
         ]);
         if (state.token !== token) return;  // trocou de conta enquanto carregava
         state.jovem.recomendacoes = recomendacoes;
         state.jovem.candidaturas = candidaturas;
+        state.chat.conversas = conversas;
+        if (!state.chat.ativaId && conversas.length) {
+            state.chat.ativaId = conversas[0].candidatura_id;
+        }
     } catch (err) {
         state.jovem.recomendacoes = state.jovem.recomendacoes || [];
         state.jovem.candidaturas = state.jovem.candidaturas || [];
+        state.chat.conversas = state.chat.conversas || [];
         toast(err.message, true);
     }
     if (state.view === 'painel-jovem') render();
@@ -41,6 +47,9 @@ function trocarAbaJovem(aba) {
     state.jovem.aba = aba;
     state.jovem.empresaAberta = null;
     render();
+    if (aba === 'mensagens') {
+        carregarConversas({carregarAtiva: true});
+    }
 }
 
 function renderPainelJovem() {
@@ -51,7 +60,7 @@ function renderPainelJovem() {
     const abas = [
         ['vagas', 'sparkles', 'Vagas para você', 'Vagas', ''],
         ['candidaturas', 'send', 'Minhas candidaturas', 'Candidaturas', nCandidaturas ? `<span class="count">${nCandidaturas}</span>` : ''],
-        ['mensagens', 'message-square', 'Mensagens', 'Mensagens', ''],
+        ['mensagens', 'message-square', 'Mensagens', 'Mensagens', renderBadgeMensagens()],
         ['perfil', 'user', 'Meu perfil', 'Perfil', ''],
     ];
     const conteudo = state.jovem.empresaAberta ? renderPerfilEmpresa() : {
@@ -176,6 +185,7 @@ async function candidatar(vagaId, botao) {
     try {
         await api(`/vagas/${vagaId}/candidaturas`, {method: 'POST'});
         state.jovem.candidaturas = await api('/jovens/me/candidaturas');
+        carregarConversas({silencioso: true});
         toast('Candidatura enviada! Acompanhe em "Minhas candidaturas".');
         render();
     } catch (err) {
@@ -258,61 +268,19 @@ function renderAbaCandidaturas() {
                     <span><i data-lucide="calendar"></i> Enviada em ${formatarData(c.criado_em)}</span>
                     ${c.vaga.aberta ? '' : '<span><i data-lucide="lock"></i> Vaga encerrada</span>'}
                 </div>
+                <div class="rodape">
+                    <span></span>
+                    <button class="btn btn-ghost btn-sm" onclick="abrirConversa(${Number(c.id)})"><i data-lucide="message-square"></i> Conversar</button>
+                </div>
             </article>
         `;
     }).join('');
 }
 
-// ---------- Aba: mensagens (mockup) ----------
-
-const CONVERSAS_EXEMPLO = [
-    {empresa: 'Empresa Exemplo', vaga: 'Assistente Administrativo', mensagens: [
-        ['recebida', 'Olá! Vimos seu perfil e gostamos muito da sua descrição. Você tem disponibilidade no período da tarde?', '10:02'],
-        ['enviada', 'Olá! Tenho sim, estudo de manhã e fico livre a partir das 13h.', '10:15'],
-        ['recebida', 'Ótimo! Vamos agendar uma conversa na próxima semana. Enviaremos os detalhes por aqui.', '10:20'],
-    ]},
-    {empresa: 'Loja Modelo', vaga: 'Auxiliar de Vendas', mensagens: [
-        ['recebida', 'Oi! Sua candidatura foi recebida. Em breve entraremos em contato.', 'Ontem'],
-    ]},
-    {empresa: 'Indústria Demonstração', vaga: 'Auxiliar de Logística', mensagens: [
-        ['recebida', 'Obrigado pelo interesse! Poderia nos enviar seu vídeo de apresentação?', 'Seg'],
-        ['enviada', 'Claro! Acabei de adicionar no meu perfil.', 'Seg'],
-    ]},
-];
+// ---------- Aba: mensagens ----------
 
 function renderAbaMensagens() {
-    const ativa = CONVERSAS_EXEMPLO[state.jovem.conversaAtiva];
-    return `
-        <div class="alert alert-info"><i data-lucide="construction"></i>
-            <span><strong>Prévia do chat.</strong> As conversas abaixo são exemplos para demonstrar a tela; o envio de mensagens será ativado em uma próxima versão.</span>
-        </div>
-        <div class="chat">
-            <div class="chat-list">
-                ${CONVERSAS_EXEMPLO.map((c, i) => `
-                    <button class="chat-item ${i === state.jovem.conversaAtiva ? 'active' : ''}" onclick="state.jovem.conversaAtiva = ${i}; render();">
-                        <div class="avatar">${iniciais(c.empresa)}</div>
-                        <div class="info">
-                            <div class="row-between"><strong class="small">${esc(c.empresa)}</strong><span class="muted small">${c.mensagens[c.mensagens.length - 1][2]}</span></div>
-                            <div class="preview">${esc(c.mensagens[c.mensagens.length - 1][1])}</div>
-                        </div>
-                    </button>
-                `).join('')}
-            </div>
-            <div class="chat-thread">
-                <div class="chat-thread-header">
-                    <div class="avatar">${iniciais(ativa.empresa)}</div>
-                    <div><strong>${esc(ativa.empresa)}</strong><div class="muted small">${esc(ativa.vaga)}</div></div>
-                </div>
-                <div class="chat-messages">
-                    ${ativa.mensagens.map(([tipo, texto, hora]) => `<div class="bubble ${tipo}">${esc(texto)}<small>${hora}</small></div>`).join('')}
-                </div>
-                <form class="chat-input" onsubmit="event.preventDefault(); toast('O envio de mensagens ainda não está disponível.');">
-                    <input type="text" class="form-control" placeholder="Escreva uma mensagem..." disabled>
-                    <button type="submit" class="btn btn-primary" title="Enviar"><i data-lucide="send"></i></button>
-                </form>
-            </div>
-        </div>
-    `;
+    return renderAbaChat();
 }
 
 // ---------- Aba: perfil ----------
@@ -383,8 +351,8 @@ function renderAbaPerfil() {
 
 function renderExcluirConta(tipo) {
     const oQueApaga = tipo === 'jovem'
-        ? 'seu perfil, suas candidaturas, currículo e vídeo'
-        : 'a empresa, as vagas, as candidaturas recebidas e o organograma';
+        ? 'seu perfil, suas candidaturas, mensagens, currículo e vídeo'
+        : 'a empresa, as vagas, as candidaturas recebidas, mensagens e o organograma';
     return `
         <div class="glass-panel zona-perigo">
             <h3>Excluir minha conta</h3>

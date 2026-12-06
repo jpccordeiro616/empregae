@@ -25,6 +25,7 @@ function limparSessao() {
 const NOMES_CAMPOS = {
     nome: 'Nome', email: 'E-mail', senha: 'Senha', descricao: 'Descrição', titulo: 'Título',
     cnpj: 'CNPJ', total_funcionarios: 'Total de funcionários', data_nascimento: 'Data de nascimento', cidade: 'Cidade',
+    conteudo: 'Mensagem',
 };
 
 function mensagemDeErro(dados) {
