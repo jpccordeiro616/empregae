@@ -25,19 +25,25 @@ function estadoEmpresaInicial() {
 async function carregarPainelEmpresa() {
     const token = state.token;
     try {
-        const [candidaturas, compativeis, vagas, cota, organograma] = await Promise.all([
+        const [candidaturas, compativeis, vagas, cota, organograma, conversas] = await Promise.all([
             api('/empresas/me/candidaturas'),
             api('/empresas/me/candidatos'),
             api('/empresas/me/vagas'),
             api('/empresas/me/cota'),
             api('/empresas/me/organograma'),
+            api('/conversas'),
         ]);
         if (state.token !== token) return;  // trocou de conta enquanto carregava
         Object.assign(state.empresa, {candidaturas, compativeis, vagas, cota});
         state.empresa.setores = organograma.setores.length
             ? organograma.setores.map(s => ({nome: s.nome, funcionarios: s.funcionarios, exige_formacao: s.exige_formacao}))
             : [{nome: '', funcionarios: '', exige_formacao: true}];
+        state.chat.conversas = conversas;
+        if (!state.chat.ativaId && conversas.length) {
+            state.chat.ativaId = conversas[0].candidatura_id;
+        }
     } catch (err) {
+        state.chat.conversas = state.chat.conversas || [];
         toast(err.message, true);
     }
     if (state.view === 'painel-empresa') render();
@@ -58,6 +64,9 @@ function trocarAbaEmpresa(aba) {
     state.empresa.aba = aba;
     state.erroForm = '';
     render();
+    if (aba === 'mensagens') {
+        carregarConversas({carregarAtiva: true});
+    }
 }
 
 function renderPainelEmpresa() {
@@ -67,6 +76,7 @@ function renderPainelEmpresa() {
     const abas = [
         ['candidaturas', 'inbox', 'Candidaturas', 'Recebidas', pendentes ? `<span class="count">${pendentes}</span>` : ''],
         ['compativeis', 'sparkles', 'Candidatos compatíveis', 'Compatíveis', ''],
+        ['mensagens', 'message-square', 'Mensagens', 'Mensagens', renderBadgeMensagens()],
         ['vagas', 'briefcase', 'Minhas vagas', 'Vagas', abertas ? `<span class="count">${abertas}</span>` : ''],
         ['organograma', 'network', 'Organograma e cota', 'Cota', ''],
     ];
@@ -74,6 +84,7 @@ function renderPainelEmpresa() {
     const conteudo = carregando ? renderVazio('loader', 'Carregando o painel...') : {
         candidaturas: renderAbaCandidaturasRecebidas,
         compativeis: renderAbaCompativeis,
+        mensagens: renderAbaChat,
         vagas: renderAbaMinhasVagas,
         organograma: renderAbaOrganograma,
     }[e.aba]();
@@ -135,11 +146,12 @@ function renderResumoCota() {
 
 // ---------- Ações comuns sobre candidatos ----------
 
-function renderAcoesCandidato(candidato) {
+function renderAcoesCandidato(candidato, candidaturaId = null) {
     if (!candidato.email) {
         return `<span class="small muted"><i data-lucide="lock"></i> Contato e arquivos liberados quando o jovem se candidatar a uma vaga sua.</span>`;
     }
     return `
+        ${candidaturaId ? `<button class="btn btn-ghost btn-sm" onclick="abrirConversa(${Number(candidaturaId)})"><i data-lucide="message-square"></i> Conversar</button>` : ''}
         ${candidato.curriculo_url ? `<button class="btn btn-ghost btn-sm" onclick="abrirEmNovaAba('${esc(candidato.curriculo_url)}')"><i data-lucide="file-text"></i> Currículo</button>` : ''}
         ${candidato.video_url ? `<button class="btn btn-ghost btn-sm" onclick="abrirEmNovaAba('${esc(candidato.video_url)}')"><i data-lucide="video"></i> Vídeo</button>` : ''}
         <a class="btn btn-ghost btn-sm" href="mailto:${esc(candidato.email)}"><i data-lucide="mail"></i> E-mail</a>
@@ -204,7 +216,7 @@ function renderAbaCandidaturasRecebidas() {
                     <div class="rodape">
                         ${renderCompat(c.compatibilidade)}
                         <div class="row">
-                            ${renderAcoesCandidato(c.candidato)}
+                            ${renderAcoesCandidato(c.candidato, c.id)}
                             <label class="sr-only" for="status_${c.id}">Status da candidatura</label>
                             <select id="status_${c.id}" class="form-control form-control-sm" onchange="atualizarStatus(${Number(c.id)}, this)">
                                 ${Object.entries(STATUS_EMPRESA).map(([valor, [nome]]) => `<option value="${valor}" ${c.status === valor ? 'selected' : ''}>${nome}</option>`).join('')}
@@ -222,6 +234,7 @@ async function atualizarStatus(candidaturaId, select) {
     try {
         await api(`/candidaturas/${candidaturaId}`, {method: 'PATCH', body: {status: select.value}});
         await recarregarEmpresa('candidaturas', 'cota');
+        carregarConversas({silencioso: true});
         toast(select.value === 'contratado' ? 'Candidato contratado! A cota foi atualizada.' : 'Status atualizado.');
         render();
     } catch (err) {
@@ -257,7 +270,9 @@ function renderAbaCompativeis() {
                         <h3 style="margin: 0;">${esc(vaga.titulo)}</h3>
                         <span class="muted small">${lista.length} jovem(ns) compatível(is)</span>
                     </div>
-                    ${lista.length ? lista.map(c => `
+                    ${lista.length ? lista.map(c => {
+                        const cand = (e.candidaturas || []).find(x => x.vaga_id === vaga.id && x.candidato.id === c.candidato_id);
+                        return `
                         <article class="card vaga-card">
                             <div class="candidato-topo">
                                 <div class="avatar">${iniciais(c.candidato_nome)}</div>
@@ -274,10 +289,11 @@ function renderAbaCompativeis() {
                             <p class="descricao">${esc(c.candidato_descricao)}</p>
                             <div class="rodape">
                                 ${renderCompat(c.compatibilidade)}
-                                <div class="row">${renderAcoesCandidato({curriculo_url: c.curriculo_url, video_url: c.video_url, email: c.candidato_email})}</div>
+                                <div class="row">${renderAcoesCandidato({curriculo_url: c.curriculo_url, video_url: c.video_url, email: c.candidato_email}, cand ? cand.id : null)}</div>
                             </div>
                         </article>
-                    `).join('') : '<div class="card muted small">Nenhum jovem compatível com esta vaga ainda.</div>'}
+                    `;
+                    }).join('') : '<div class="card muted small">Nenhum jovem compatível com esta vaga ainda.</div>'}
                 </section>
             `;
         }).join('')}

@@ -17,11 +17,11 @@ const state = {
         candidaturas: null,
         busca: '',
         resultadosBusca: null,
-        conversaAtiva: 0,
         videoUrl: null,
         empresaAberta: null,   // perfil de empresa sendo visto
     },
     empresa: null,       // preenchido por estadoEmpresaInicial()
+    chat: null,          // preenchido por estadoChatInicial()
 };
 
 // ---------- Navegação ----------
@@ -55,15 +55,18 @@ async function entrar(token, tipo) {
     state.tipo = tipo;
     state.usuario = await api(tipo === 'jovem' ? '/jovens/me' : '/empresas/me');
     salvarSessao();
+    iniciarPollingChat();
     irParaPainel();
 }
 
 function limparEstado() {
+    pararPollingChat();
     state.token = null;
     state.tipo = null;
     state.usuario = null;
-    state.jovem = {aba: 'vagas', recomendacoes: null, candidaturas: null, busca: '', resultadosBusca: null, conversaAtiva: 0, videoUrl: null, empresaAberta: null};
+    state.jovem = {aba: 'vagas', recomendacoes: null, candidaturas: null, busca: '', resultadosBusca: null, videoUrl: null, empresaAberta: null};
     state.empresa = estadoEmpresaInicial();
+    state.chat = estadoChatInicial();
 }
 
 function sair() {

@@ -1,0 +1,103 @@
+/* ==========================================================
+   Empregae — estilos do sistema de chat (arquivo isolado)
+   ========================================================== */
+
+.tab .count-unread {
+    background: var(--primary);
+    color: white;
+}
+
+.chat {
+    grid-template-columns: 310px 1fr;
+    height: 540px;
+}
+
+.chat-nome {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.chat-hora {
+    font-size: 0.72rem;
+    white-space: nowrap;
+}
+
+.chat-vaga-label {
+    font-size: 0.78rem;
+    color: var(--primary-text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin: 2px 0;
+}
+
+.chat-item .preview {
+    flex: 1;
+    min-width: 0;
+}
+
+.chat-unread {
+    background: var(--primary);
+    color: white;
+    border-radius: 99px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 6px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.chat-thread {
+    min-height: 0;
+}
+
+.chat-thread-meta {
+    flex: 1;
+    min-width: 0;
+}
+
+.chat-messages {
+    min-height: 0;
+}
+
+.chat-empty-thread {
+    margin: auto;
+    text-align: center;
+    color: var(--text-muted);
+    max-width: 340px;
+    padding: 1.5rem;
+}
+
+.chat-empty-thread i,
+.chat-empty-thread svg {
+    width: 32px;
+    height: 32px;
+    margin-bottom: 0.5rem;
+    opacity: 0.7;
+}
+
+.bubble {
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.bubble small {
+    opacity: 0.75;
+}
+
+@media (max-width: 900px) {
+    .chat {
+        grid-template-columns: 1fr;
+        height: auto;
+        min-height: 520px;
+    }
+    .chat-messages {
+        min-height: 240px;
+        max-height: 360px;
+    }
+}
